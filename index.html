@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UMN: Melon Siege — Defend the Rind!</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Boogaloo&family=Nunito:wght@400;700;900&display=swap');
+
+  :root {
+    --umn-green: #1a7a1a;
+    --umn-dark: #0d1f0d;
+    --melon-red: #e8362a;
+    --melon-yellow: #f5c842;
+    --melon-light: #c8e88a;
+    --rind: #4db84d;
+    --white: #f0f8e8;
+    --shadow: #0a150a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--umn-dark);
+    font-family: 'Nunito', sans-serif;
+    color: var(--white);
+    min-height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  #game-wrapper {
+    position: relative;
+    width: min(500px, 98vw);
+  }
+
+  /* HEADER */
+  #header {
+    text-align: center;
+    margin-bottom: 8px;
+  }
+  #header h1 {
+    font-family: 'Boogaloo', cursive;
+    font-size: clamp(1.6rem, 6vw, 2.4rem);
+    color: var(--melon-yellow);
+    text-shadow: 3px 3px 0 var(--umn-green), 5px 5px 0 var(--shadow);
+    letter-spacing: 2px;
+  }
+  #header p {
+    font-size: 0.75rem;
+    color: var(--rind);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  /* STATS BAR */
+  #stats {
+    display: flex;
+    justify-content: space-between;
+    background: rgba(0,0,0,0.5);
+    border: 2px solid var(--rind);
+    border-radius: 8px;
+    padding: 6px 14px;
+    margin-bottom: 6px;
+    font-family: 'Boogaloo', cursive;
+    font-size: 1.1rem;
+  }
+  .stat { display: flex; align-items: center; gap: 6px; }
+  .stat-label { color: var(--rind); font-size: 0.7rem; text-transform: uppercase; }
+  .stat-val { color: var(--melon-yellow); font-size: 1.2rem; }
+
+  /* CANVAS */
+  #game-canvas {
+    display: block;
+    border: 3px solid var(--rind);
+    border-radius: 6px;
+    background: var(--umn-dark);
+    cursor: crosshair;
+    width: 100%;
+    image-rendering: pixelated;
+    box-shadow: 0 0 30px rgba(77,184,77,0.3), inset 0 0 40px rgba(0,0,0,0.5);
+  }
+
+  /* OVERLAYS */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: rgba(10,21,10,0.92);
+    z-index: 10;
+    padding: 24px;
+    text-align: center;
+    gap: 12px;
+  }
+  .overlay h2 {
+    font-family: 'Boogaloo', cursive;
+    font-size: clamp(1.8rem, 6vw, 2.6rem);
+    color: var(--melon-yellow);
+    text-shadow: 3px 3px 0 var(--melon-red);
+    line-height: 1.1;
+  }
+  .overlay p {
+    color: var(--melon-light);
+    font-size: 0.95rem;
+    max-width: 320px;
+    line-height: 1.5;
+  }
+  .overlay .big-em {
+    font-size: 3rem;
+    line-height: 1;
+  }
+
+  .btn {
+    font-family: 'Boogaloo', cursive;
+    font-size: 1.3rem;
+    letter-spacing: 2px;
+    background: var(--umn-green);
+    color: var(--melon-yellow);
+    border: 3px solid var(--melon-yellow);
+    border-radius: 8px;
+    padding: 10px 30px;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.1s;
+    box-shadow: 4px 4px 0 var(--shadow);
+    margin-top: 6px;
+  }
+  .btn:hover { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 var(--shadow); }
+  .btn:active { transform: translate(2px,2px); box-shadow: 2px 2px 0 var(--shadow); }
+
+  .score-table {
+    background: rgba(0,0,0,0.4);
+    border: 2px solid var(--rind);
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 0.9rem;
+    width: 100%;
+    max-width: 280px;
+  }
+  .score-row { display: flex; justify-content: space-between; padding: 3px 0; }
+  .score-row .label { color: var(--rind); }
+  .score-row .val { color: var(--melon-yellow); font-weight: 700; }
+
+  /* BOTTOM CONTROLS */
+  #controls {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  #controls .hint {
+    font-size: 0.72rem;
+    color: rgba(200,232,138,0.5);
+    text-align: center;
+    letter-spacing: 1px;
+  }
+
+  /* WAVE ANNOUNCE */
+  #wave-announce {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'Boogaloo', cursive;
+    font-size: 2.5rem;
+    color: var(--melon-yellow);
+    text-shadow: 3px 3px 0 var(--melon-red);
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+    transition: opacity 0.3s;
+    white-space: nowrap;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+  <div id="header">
+    <h1>🍉 UMN: MELON SIEGE</h1>
+    <p>United Melon Nations — Defend the Rind!</p>
+  </div>
+
+  <div id="stats">
+    <div class="stat">
+      <div>
+        <div class="stat-label">Score</div>
+        <div class="stat-val" id="score-disp">0</div>
+      </div>
+    </div>
+    <div class="stat">
+      <div>
+        <div class="stat-label">Wave</div>
+        <div class="stat-val" id="wave-disp">1</div>
+      </div>
+    </div>
+    <div class="stat">
+      <div>
+        <div class="stat-label">Seeds</div>
+        <div class="stat-val" id="ammo-disp">∞</div>
+      </div>
+    </div>
+    <div class="stat">
+      <div>
+        <div class="stat-label">Rind HP</div>
+        <div class="stat-val" id="hp-disp">❤️❤️❤️</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="position:relative;">
+    <canvas id="game-canvas" width="500" height="420"></canvas>
+    <div id="wave-announce"></div>
+
+    <!-- START SCREEN -->
+    <div class="overlay" id="screen-start">
+      <div class="big-em">🍉</div>
+      <h2>MELON SIEGE</h2>
+      <p>The Anti-Melon Federation has sent an army of Evil Pineapples! Defend Macsen's royal rind by blasting them before they breach the base!</p>
+      <div class="score-table">
+        <div class="score-row"><span class="label">Move</span><span class="val">← → Arrow Keys / WASD</span></div>
+        <div class="score-row"><span class="label">Shoot</span><span class="val">SPACE or Click</span></div>
+        <div class="score-row"><span class="label">Survive</span><span class="val">Don't let 3 through!</span></div>
+      </div>
+      <button class="btn" onclick="startGame()">▶ DEFEND THE RIND!</button>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div class="overlay hidden" id="screen-gameover">
+      <div class="big-em">💀</div>
+      <h2>RIND BREACHED!</h2>
+      <p id="go-flavor">The Anti-Melon Federation has overrun the UMN!</p>
+      <div class="score-table" id="go-stats"></div>
+      <button class="btn" onclick="startGame()">↺ DEFEND AGAIN</button>
+    </div>
+
+    <!-- VICTORY SCREEN -->
+    <div class="overlay hidden" id="screen-victory">
+      <div class="big-em">🏆</div>
+      <h2>UMN VICTORIOUS!</h2>
+      <p>Macsen Jones declares total victory! The Rind is safe!</p>
+      <div class="score-table" id="vic-stats"></div>
+      <button class="btn" onclick="startGame()">▶ PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <p class="hint">← → MOVE &nbsp;|&nbsp; SPACE / CLICK to SHOOT &nbsp;|&nbsp; Survive all waves!</p>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+// --- GAME STATE ---
+let state = 'idle'; // idle, playing, gameover, victory
+let score = 0;
+let wave = 1;
+let hp = 3;
+let hiScore = 0;
+
+// --- PLAYER ---
+const PLAYER_W = 48, PLAYER_H = 44;
+let player = { x: 226, y: 360, vx: 0, speed: 4 };
+let bullets = [];
+let lastShot = 0;
+const SHOOT_CD = 280;
+
+// --- ENEMIES ---
+let enemies = [];
+let particles = [];
+let stars = [];
+
+// --- WAVES config ---
+const WAVES = [
+  { count: 6,  speed: 0.9,  interval: 1400, hp: 1 },
+  { count: 9,  speed: 1.1,  interval: 1200, hp: 1 },
+  { count: 12, speed: 1.3,  interval: 1000, hp: 1 },
+  { count: 10, speed: 1.4,  interval: 900,  hp: 2 },
+  { count: 14, speed: 1.6,  interval: 800,  hp: 1 },
+  { count: 12, speed: 1.7,  interval: 700,  hp: 2 },
+  { count: 16, speed: 1.9,  interval: 600,  hp: 2 },
+  { count: 10, speed: 2.0,  interval: 1100, hp: 3 },
+];
+let waveSpawned = 0;
+let waveAlive = 0;
+let waveTimer = 0;
+let waveTransition = false;
+let waveTransitionTimer = 0;
+
+// Input
+const keys = {};
+let mouseX = null;
+let touchShooting = false;
+
+// init stars
+for (let i = 0; i < 60; i++) stars.push({
+  x: Math.random() * 500,
+  y: Math.random() * 420,
+  r: Math.random() * 1.5 + 0.3,
+  twinkle: Math.random()
+});
+
+// --- DRAW HELPERS ---
+function drawMelon(x, y, w, h, anim = 0) {
+  // Body
+  ctx.save();
+  ctx.translate(x + w/2, y + h/2);
+  // Green rind
+  ctx.beginPath();
+  ctx.ellipse(0, 2, w/2, h/2, 0, 0, Math.PI*2);
+  ctx.fillStyle = '#2db82d';
+  ctx.fill();
+  // Dark stripes
+  ctx.strokeStyle = '#1a7a1a';
+  ctx.lineWidth = 3;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.ellipse(i*(w/5), 2, 4, h/2-2, 0, 0, Math.PI*2);
+    ctx.stroke();
+  }
+  // Red flesh
+  ctx.beginPath();
+  ctx.ellipse(0, 3, w/2-5, h/2-6, 0, 0, Math.PI*2);
+  ctx.fillStyle = '#e83a2a';
+  ctx.fill();
+  // Seeds
+  ctx.fillStyle = '#2a1a0a';
+  for (let s of [[-6,-2],[6,-2],[0,4],[-4,6],[4,6]]) {
+    ctx.beginPath();
+    ctx.ellipse(s[0], s[1], 2, 3, 0.3, 0, Math.PI*2);
+    ctx.fill();
+  }
+  // Crown / stem
+  ctx.fillStyle = '#2a6b10';
+  ctx.beginPath();
+  ctx.moveTo(-4, -h/2+2);
+  ctx.lineTo(0, -h/2-6);
+  ctx.lineTo(4, -h/2+2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawEnemy(e) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  // Flash on hit
+  if (e.hitFlash > 0) {
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(e.hitFlash * 10);
+  }
+
+  // --- PINEAPPLE ENEMY ---
+  // Color tint by HP level
+  let tint = e.maxHp === 3 ? '#cc3300' : e.maxHp === 2 ? '#cc8800' : '#e8a020';
+
+  // Body (oval pineapple shape)
+  let bodyGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 16);
+  bodyGrad.addColorStop(0, e.maxHp === 3 ? '#ff6622' : e.maxHp === 2 ? '#ffb833' : '#f5c030');
+  bodyGrad.addColorStop(1, e.maxHp === 3 ? '#aa2200' : e.maxHp === 2 ? '#cc7700' : '#c8980a');
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 13, 16, 0, 0, Math.PI * 2);
+  ctx.fillStyle = bodyGrad;
+  ctx.fill();
+  ctx.strokeStyle = tint;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Diamond scale texture on body
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  for (let row = -2; row <= 3; row++) {
+    for (let col = -1; col <= 1; col++) {
+      let ox = col * 8 + (row % 2 === 0 ? 0 : 4);
+      let oy = row * 6 + 2;
+      // only draw if inside ellipse approx
+      if ((ox*ox)/(13*13) + ((oy-4)*(oy-4))/(16*16) < 0.95) {
+        ctx.beginPath();
+        ctx.moveTo(ox, oy - 3);
+        ctx.lineTo(ox + 4, oy);
+        ctx.lineTo(ox, oy + 3);
+        ctx.lineTo(ox - 4, oy);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Crown leaves
+  const leafColor = e.maxHp === 3 ? '#228833' : '#2db84d';
+  const leafDark  = e.maxHp === 3 ? '#115522' : '#1a7a1a';
+  const leaves = [
+    { x: 0,   y: -14, rot: 0,    w: 4, h: 11 },
+    { x: -7,  y: -11, rot: -0.5, w: 3, h: 9  },
+    { x:  7,  y: -11, rot:  0.5, w: 3, h: 9  },
+    { x: -12, y: -8,  rot: -0.9, w: 2.5, h: 7 },
+    { x:  12, y: -8,  rot:  0.9, w: 2.5, h: 7 },
+  ];
+  for (let lf of leaves) {
+    ctx.save();
+    ctx.translate(lf.x, lf.y);
+    ctx.rotate(lf.rot);
+    ctx.beginPath();
+    ctx.ellipse(0, -lf.h/2, lf.w, lf.h, 0, 0, Math.PI * 2);
+    ctx.fillStyle = leafColor;
+    ctx.fill();
+    ctx.strokeStyle = leafDark;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // leaf vein
+    ctx.strokeStyle = leafDark;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -lf.h + 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Angry eyes
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(-5, 2, 4, 4, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(5, 2, 4, 4, 0, 0, Math.PI*2); ctx.fill();
+  // Pupils
+  ctx.fillStyle = '#1a0a00';
+  ctx.beginPath(); ctx.arc(-5, 3, 2, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(5, 3, 2, 0, Math.PI*2); ctx.fill();
+  // Angry brows
+  ctx.strokeStyle = '#330000';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-8, -2); ctx.lineTo(-2, -0.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(8, -2); ctx.lineTo(2, -0.5); ctx.stroke();
+  // Mean mouth
+  ctx.strokeStyle = '#660000';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-5, 10);
+  ctx.quadraticCurveTo(0, 8, 5, 10);
+  ctx.stroke();
+  // Little teeth
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-4, 9, 3, 2);
+  ctx.fillRect(1, 9, 3, 2);
+
+  // HP pips
+  for (let i = 0; i < e.maxHp; i++) {
+    ctx.fillStyle = i < e.hp ? '#ffe04a' : '#444';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-((e.maxHp-1)*7/2) + i*7, -26, 4, 0, Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawPlayer(p) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // Cannon base
+  ctx.fillStyle = '#1a7a1a';
+  ctx.beginPath();
+  ctx.roundRect(-PLAYER_W/2, 0, PLAYER_W, PLAYER_H-4, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#4db84d';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Melon on top
+  drawMelon(-16, -28, 32, 28);
+  // Cannon barrel
+  ctx.fillStyle = '#4db84d';
+  ctx.beginPath();
+  ctx.roundRect(-5, -40, 10, 16, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#2db82d';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBullet(b) {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  // Melon seed projectile
+  ctx.fillStyle = '#f5c842';
+  ctx.strokeStyle = '#c8a010';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 5, 9, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.stroke();
+  // Trail
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#ffe04a';
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 3, 12, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawParticle(p) {
+  ctx.save();
+  ctx.globalAlpha = p.life / p.maxLife;
+  ctx.fillStyle = p.color;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBackground() {
+  // Sky gradient
+  let grd = ctx.createLinearGradient(0, 0, 0, 420);
+  grd.addColorStop(0, '#0a1a0a');
+  grd.addColorStop(1, '#0d2a0d');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, 500, 420);
+
+  // Stars
+  let t = Date.now() / 1500;
+  for (let s of stars) {
+    let tw = 0.5 + 0.5 * Math.sin(t + s.twinkle * 10);
+    ctx.globalAlpha = 0.3 + 0.5 * tw;
+    ctx.fillStyle = '#c8e88a';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Ground / base
+  ctx.fillStyle = '#143314';
+  ctx.fillRect(0, 400, 500, 20);
+  ctx.fillStyle = '#1a4a1a';
+  ctx.fillRect(0, 396, 500, 6);
+  // UMN flag / base markings
+  ctx.fillStyle = '#f5c842';
+  ctx.font = 'bold 11px Nunito';
+  ctx.textAlign = 'center';
+  ctx.fillText('⚔️  UMN SOVEREIGN RIND — DEFEND!  ⚔️', 250, 414);
+
+  // Danger zone line
+  ctx.setLineDash([8, 6]);
+  ctx.strokeStyle = 'rgba(232,54,42,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 392);
+  ctx.lineTo(500, 392);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawHUD() {
+  // HP hearts
+  const hearts = ['❤️','❤️','❤️','🖤','🖤','🖤'];
+  let hpStr = '';
+  for (let i = 0; i < 3; i++) hpStr += i < hp ? '❤️' : '🖤';
+  document.getElementById('hp-disp').textContent = hpStr;
+  document.getElementById('score-disp').textContent = score;
+  document.getElementById('wave-disp').textContent = wave;
+  document.getElementById('ammo-disp').textContent = '∞';
+}
+
+// --- SPAWN ---
+function spawnEnemy() {
+  let wdata = WAVES[Math.min(wave-1, WAVES.length-1)];
+  enemies.push({
+    x: 30 + Math.random() * 440,
+    y: -20,
+    vy: wdata.speed * (0.85 + Math.random() * 0.3),
+    vx: (Math.random()-0.5) * 0.6,
+    hp: wdata.hp,
+    maxHp: wdata.hp,
+    hitFlash: 0,
+    wobble: Math.random() * Math.PI * 2,
+    id: Math.random()
+  });
+  waveSpawned++;
+  waveAlive++;
+}
+
+function spawnParticles(x, y, color, n=10) {
+  for (let i = 0; i < n; i++) {
+    let ang = Math.random() * Math.PI * 2;
+    let spd = 1.5 + Math.random() * 3.5;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang)*spd,
+      vy: Math.sin(ang)*spd,
+      r: 2+Math.random()*4,
+      color,
+      life: 40+Math.random()*20,
+      maxLife: 60
+    });
+  }
+}
+
+// --- SHOOTING ---
+function shoot() {
+  let now = Date.now();
+  if (now - lastShot < SHOOT_CD) return;
+  lastShot = now;
+  bullets.push({ x: player.x, y: player.y - PLAYER_H/2 - 10, vy: -9 });
+}
+
+// --- WAVE ANNOUNCE ---
+function showWaveAnnounce(txt) {
+  const el = document.getElementById('wave-announce');
+  el.textContent = txt;
+  el.style.opacity = '1';
+  setTimeout(() => { el.style.opacity = '0'; }, 1500);
+}
+
+// --- START ---
+function startGame() {
+  document.getElementById('screen-start').classList.add('hidden');
+  document.getElementById('screen-gameover').classList.add('hidden');
+  document.getElementById('screen-victory').classList.add('hidden');
+  score = 0;
+  wave = 1;
+  hp = 3;
+  player = { x: 226, y: 360, vx: 0, speed: 4 };
+  bullets = [];
+  enemies = [];
+  particles = [];
+  waveSpawned = 0;
+  waveAlive = 0;
+  waveTimer = 0;
+  waveTransition = false;
+  state = 'playing';
+  showWaveAnnounce('🍉 WAVE 1 — DEFEND!');
+  requestAnimationFrame(loop);
+}
+
+function endGame(victory) {
+  state = victory ? 'victory' : 'gameover';
+  if (score > hiScore) hiScore = score;
+  let statsHtml = `
+    <div class="score-row"><span class="label">Score</span><span class="val">${score}</span></div>
+    <div class="score-row"><span class="label">Best</span><span class="val">${hiScore}</span></div>
+    <div class="score-row"><span class="label">Wave Reached</span><span class="val">${wave}</span></div>
+  `;
+  const flavors = [
+    "Macsen Jones weeps into his seeds.",
+    "The Rind Rats hold a victory parade.",
+    "The national anthem plays... in reverse.",
+    "All 11 properties are under siege!",
+    "The AMF thanks you for your service."
+  ];
+  if (victory) {
+    document.getElementById('vic-stats').innerHTML = statsHtml;
+    document.getElementById('screen-victory').classList.remove('hidden');
+  } else {
+    document.getElementById('go-stats').innerHTML = statsHtml;
+    document.getElementById('go-flavor').textContent = flavors[Math.floor(Math.random()*flavors.length)];
+    document.getElementById('screen-gameover').classList.remove('hidden');
+  }
+}
+
+// --- MAIN LOOP ---
+let lastTime = 0;
+function loop(ts) {
+  if (state !== 'playing') return;
+  let dt = Math.min((ts - lastTime) / 16.67, 3);
+  lastTime = ts;
+
+  // -- UPDATE --
+  // Player movement
+  if (keys['ArrowLeft'] || keys['a'] || keys['A']) player.vx = -player.speed;
+  else if (keys['ArrowRight'] || keys['d'] || keys['D']) player.vx = player.speed;
+  else player.vx *= 0.7;
+  player.x = Math.max(PLAYER_W/2, Math.min(500 - PLAYER_W/2, player.x + player.vx * dt));
+
+  // Aim toward mouse
+  if (mouseX !== null) {
+    let tx = mouseX;
+    let diff = tx - player.x;
+    player.x = Math.max(PLAYER_W/2, Math.min(500 - PLAYER_W/2, player.x + diff * 0.1 * dt));
+  }
+
+  // Bullets
+  bullets = bullets.filter(b => {
+    b.y += b.vy * dt;
+    return b.y > -20;
+  });
+
+  // Wave spawning
+  let wdata = WAVES[Math.min(wave-1, WAVES.length-1)];
+  if (!waveTransition && waveSpawned < wdata.count) {
+    waveTimer += dt * 16.67;
+    if (waveTimer >= wdata.interval) {
+      spawnEnemy();
+      waveTimer = 0;
+    }
+  }
+
+  // Enemies
+  for (let e of enemies) {
+    e.wobble += 0.04 * dt;
+    e.x += (e.vx + Math.sin(e.wobble) * 0.4) * dt;
+    e.y += e.vy * dt;
+    if (e.x < 16) { e.x = 16; e.vx = Math.abs(e.vx); }
+    if (e.x > 484) { e.x = 484; e.vx = -Math.abs(e.vx); }
+    if (e.hitFlash > 0) e.hitFlash -= 0.15 * dt;
+  }
+
+  // Collisions: bullets vs enemies
+  for (let bi = bullets.length-1; bi >= 0; bi--) {
+    let b = bullets[bi];
+    for (let ei = enemies.length-1; ei >= 0; ei--) {
+      let e = enemies[ei];
+      let dx = b.x - e.x, dy = b.y - e.y;
+      if (Math.sqrt(dx*dx+dy*dy) < 18) {
+        bullets.splice(bi, 1);
+        e.hp--;
+        e.hitFlash = 1;
+        if (e.hp <= 0) {
+          score += e.maxHp * 10;
+          spawnParticles(e.x, e.y, '#e83a2a', 12);
+          spawnParticles(e.x, e.y, '#f5c842', 6);
+          enemies.splice(ei, 1);
+          waveAlive--;
+        }
+        break;
+      }
+    }
+  }
+
+  // Enemies reach bottom
+  for (let ei = enemies.length-1; ei >= 0; ei--) {
+    if (enemies[ei].y > 395) {
+      hp--;
+      spawnParticles(enemies[ei].x, 390, '#e83a2a', 16);
+      enemies.splice(ei, 1);
+      waveAlive--;
+      if (hp <= 0) { endGame(false); return; }
+    }
+  }
+
+  // Wave clear check
+  if (!waveTransition && waveSpawned >= wdata.count && waveAlive <= 0) {
+    waveTransition = true;
+    waveTransitionTimer = 120;
+    score += wave * 50;
+    if (wave >= WAVES.length) {
+      setTimeout(() => endGame(true), 1200);
+      showWaveAnnounce('🏆 ALL WAVES CLEARED!');
+    } else {
+      showWaveAnnounce(`✅ WAVE ${wave} CLEAR! +${wave*50} pts`);
+    }
+  }
+  if (waveTransition && wave < WAVES.length) {
+    waveTransitionTimer -= dt;
+    if (waveTransitionTimer <= 0) {
+      wave++;
+      waveSpawned = 0;
+      waveAlive = 0;
+      waveTransition = false;
+      showWaveAnnounce(`🍉 WAVE ${wave} — DEFEND!`);
+    }
+  }
+
+  // Particles
+  for (let p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 0.12 * dt;
+    p.life -= dt;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  // -- DRAW --
+  ctx.clearRect(0, 0, 500, 420);
+  drawBackground();
+  for (let p of particles) drawParticle(p);
+  for (let b of bullets) drawBullet(b);
+  for (let e of enemies) drawEnemy(e);
+  drawPlayer(player);
+  drawHUD();
+
+  requestAnimationFrame(loop);
+}
+
+// --- INPUT ---
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ') { e.preventDefault(); if (state === 'playing') shoot(); }
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+canvas.addEventListener('mousemove', e => {
+  if (state !== 'playing') return;
+  let r = canvas.getBoundingClientRect();
+  let scaleX = 500 / r.width;
+  mouseX = (e.clientX - r.left) * scaleX;
+});
+canvas.addEventListener('mouseleave', () => mouseX = null);
+canvas.addEventListener('click', e => {
+  if (state !== 'playing') return;
+  shoot();
+});
+
+// Touch
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (state !== 'playing') return;
+  let r = canvas.getBoundingClientRect();
+  let scaleX = 500 / r.width;
+  mouseX = (e.touches[0].clientX - r.left) * scaleX;
+}, { passive: false });
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (state !== 'playing') return;
+  let r = canvas.getBoundingClientRect();
+  let scaleX = 500 / r.width;
+  mouseX = (e.touches[0].clientX - r.left) * scaleX;
+  shoot();
+}, { passive: false });
+canvas.addEventListener('touchend', () => mouseX = null);
+
+// Auto-shoot on hold
+setInterval(() => {
+  if (state === 'playing' && (keys[' '] || touchShooting)) shoot();
+}, 280);
+</script>
+</body>
+</html>
